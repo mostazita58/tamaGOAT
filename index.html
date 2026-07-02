@@ -1,0 +1,1156 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tamagotchi 3D</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+
+<style>
+  :root{
+    --morado:      #a855f7;
+    --morado-osc:  #2d1b4e;
+    --morado-neg:  #0a0612;
+    --verde:       #39ff88;
+    --rosa:        #ff3d9a;
+    --amarillo:    #f4d03f;
+    --pixel-font:  'Press Start 2P', monospace;
+    --body-font:   'VT323', monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body{
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #0d0f0c;
+    font-family: var(--body-font);
+    color: #fff;
+  }
+
+  #fondo-glitch{
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    z-index: 0;
+    background: #11140f;
+    overflow: hidden;
+  }
+  #fondo-glitch .mancha{
+    position: absolute;
+    mix-blend-mode: screen;
+    filter: blur(2px);
+    opacity: 0.55;
+    animation: deriva-glitch linear infinite;
+  }
+  #fondo-glitch .linea-scan{
+    position: absolute;
+    left: 0;
+    width: 100%;
+    height: 2px;
+    background: rgba(140, 200, 150, 0.18);
+    animation: barrido-scan linear infinite;
+  }
+  #fondo-glitch::after{
+    content: '';
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background-image: repeating-linear-gradient(
+      0deg,
+      rgba(255,255,255,0.015) 0px,
+      transparent 1px,
+      transparent 2px
+    );
+  }
+
+  @keyframes deriva-glitch{
+    0%   { transform: translate(0, 0) scale(1); }
+    25%  { transform: translate(3vw, -2vh) scale(1.15); }
+    50%  { transform: translate(-2vw, 3vh) scale(0.9); }
+    75%  { transform: translate(2vw, 2vh) scale(1.05); }
+    100% { transform: translate(0, 0) scale(1); }
+  }
+  @keyframes barrido-scan{
+    0%   { top: -5%; opacity: 0; }
+    10%  { opacity: 0.6; }
+    90%  { opacity: 0.6; }
+    100% { top: 105%; opacity: 0; }
+  }
+
+  #escena-3d{
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    z-index: 1;
+  }
+
+  #escena-3d.pixelado{
+    image-rendering: pixelated;
+    image-rendering: -moz-crisp-edges;
+    image-rendering: crisp-edges;
+  }
+
+  .capa-ui{
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+    z-index: 10;
+  }
+  .capa-ui > *{
+    pointer-events: auto;
+  }
+
+  .marco-pixel{
+    border: 4px solid var(--morado);
+    box-shadow:
+      0 0 0 4px var(--morado-neg),
+      0 0 0 8px var(--morado),
+      0 0 18px 4px rgba(168, 85, 247, 0.55);
+    image-rendering: pixelated;
+  }
+
+  #bocadillo{
+    position: absolute;
+    top: 6%;
+    left: 50%;
+    transform: translateX(-50%) translateY(-12px);
+    max-width: min(80vw, 360px);
+    padding: 16px 20px;
+    background: var(--morado-osc);
+    color: var(--verde);
+    font-family: var(--pixel-font);
+    font-size: 12px;
+    line-height: 1.6;
+    text-align: center;
+    opacity: 0;
+    transition: opacity 0.25s ease, transform 0.25s ease;
+  }
+  #bocadillo.visible{
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+  #bocadillo::after{
+    content: '';
+    position: absolute;
+    bottom: -16px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 16px;
+    height: 16px;
+    background: var(--morado-osc);
+    border-right: 4px solid var(--morado);
+    border-bottom: 4px solid var(--morado);
+    clip-path: polygon(0 0, 100% 0, 0 100%);
+  }
+
+  .overlay-fondo{
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: rgba(10, 6, 18, 0.82);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.25s ease;
+    z-index: 20;
+  }
+  .overlay-fondo.visible{
+    opacity: 1;
+    visibility: visible;
+  }
+
+  .overlay-caja{
+    background: var(--morado-osc);
+    padding: 28px;
+    max-width: 90vw;
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+  }
+
+  .overlay-titulo{
+    font-family: var(--pixel-font);
+    font-size: 14px;
+    color: var(--verde);
+    text-align: center;
+    letter-spacing: 1px;
+  }
+
+  #qr-imagen{
+    width: 260px;
+    height: 260px;
+    background: #fff;
+    padding: 10px;
+    image-rendering: auto;
+  }
+
+  .boton-pixel{
+    font-family: var(--pixel-font);
+    font-size: 12px;
+    padding: 12px 22px;
+    background: var(--morado);
+    color: var(--morado-neg);
+    border: none;
+    box-shadow: 0 0 0 3px var(--morado-neg), 0 0 0 6px var(--rosa);
+    cursor: pointer;
+    transition: transform 0.1s ease, background 0.15s ease;
+  }
+  .boton-pixel:hover{
+    background: var(--verde);
+    transform: translateY(-2px);
+  }
+  .boton-pixel:active{
+    transform: translateY(1px);
+  }
+
+  .boton-cerrar{
+    background: var(--rosa);
+    box-shadow: 0 0 0 3px var(--morado-neg), 0 0 0 6px var(--morado);
+  }
+  .boton-cerrar:hover{
+    background: var(--amarillo);
+  }
+
+  #tele-input-grupo{
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  #tele-id-input{
+    font-family: var(--body-font);
+    font-size: 18px;
+    padding: 8px 12px;
+    background: var(--morado-neg);
+    color: var(--verde);
+    border: 3px solid var(--morado);
+    width: 220px;
+  }
+  #tele-id-input::placeholder{
+    color: rgba(57, 255, 136, 0.45);
+  }
+
+  #tele-player-rincon{
+    position: fixed;
+    bottom: 90px;
+    right: 16px;
+    z-index: 21;
+    display: none;
+    flex-direction: column;
+    gap: 6px;
+    background: var(--morado-osc);
+    padding: 8px;
+  }
+  #tele-player-rincon.visible{ display: flex; }
+  #tele-player-rincon iframe{
+    width: 220px;
+    height: 124px;
+    border: 3px solid var(--morado);
+  }
+  #tele-cerrar-mini{
+    font-family: var(--pixel-font);
+    font-size: 9px;
+    padding: 6px;
+    background: var(--rosa);
+    color: var(--morado-neg);
+    border: none;
+    cursor: pointer;
+  }
+
+  #pantalla-apagado{
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: #000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 1.4s ease;
+    z-index: 30;
+  }
+  #pantalla-apagado.visible{
+    opacity: 1;
+    visibility: visible;
+  }
+  #pantalla-apagado span{
+    font-family: var(--pixel-font);
+    font-size: 16px;
+    color: var(--verde);
+    letter-spacing: 2px;
+  }
+
+  #panel-personalizacion{
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    padding: 22px 16px 28px;
+    background: linear-gradient(to top, rgba(10,6,18,0.92) 0%, rgba(10,6,18,0.0) 100%);
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(20px);
+    transition: opacity 0.3s ease, transform 0.3s ease, visibility 0.3s;
+    z-index: 15;
+  }
+  #panel-personalizacion.visible{
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+  }
+
+  #panel-titulo{
+    font-family: var(--pixel-font);
+    font-size: 11px;
+    color: var(--amarillo);
+    text-shadow: 0 0 8px rgba(244, 208, 63, 0.7);
+    letter-spacing: 1px;
+  }
+
+  #rueda-cromatica-contenedor{
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
+
+  #disco-color{
+    width: 140px;
+    height: 140px;
+    cursor: pointer;
+    touch-action: none;
+  }
+
+  #barra-luminosidad{
+    width: 18px;
+    height: 140px;
+    cursor: pointer;
+    touch-action: none;
+    border: 3px solid var(--morado-neg);
+    box-shadow: 0 0 0 2px var(--morado);
+  }
+
+  #cerrar-panel-personalizacion{
+    font-family: var(--pixel-font);
+    font-size: 10px;
+    padding: 10px 18px;
+    background: var(--rosa);
+    color: var(--morado-neg);
+    border: none;
+    box-shadow: 0 0 0 3px var(--morado-neg), 0 0 0 6px var(--morado);
+    cursor: pointer;
+  }
+  #cerrar-panel-personalizacion:hover{
+    background: var(--amarillo);
+  }
+
+  .oculto{ display: none !important; }
+</style>
+</head>
+<body>
+
+<div id="fondo-glitch"></div>
+
+<canvas id="escena-3d"></canvas>
+
+<div class="capa-ui">
+
+  <div id="bocadillo" class="marco-pixel"></div>
+
+  <div id="overlay-qr" class="overlay-fondo">
+    <div class="overlay-caja marco-pixel">
+      <div class="overlay-titulo">ESCANÉAME</div>
+      <img id="qr-imagen" src="qr.png" alt="Código QR">
+      <button class="boton-pixel boton-cerrar" data-cerrar="overlay-qr">CERRAR</button>
+    </div>
+  </div>
+
+  <div id="overlay-tele" class="overlay-fondo">
+    <div class="overlay-caja marco-pixel">
+      <div class="overlay-titulo">PONER MÚSICA</div>
+      <div id="tele-input-grupo">
+        <input id="tele-id-input" type="text" placeholder="ID de YouTube (ej: dQw4w9WgXcQ)">
+      </div>
+      <div style="display:flex; gap:10px;">
+        <button id="tele-play-btn" class="boton-pixel">PLAY</button>
+        <button class="boton-pixel boton-cerrar" data-cerrar="overlay-tele">CERRAR</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="tele-player-rincon">
+    <div id="tele-player-host"></div>
+    <button id="tele-cerrar-mini">APAGAR MÚSICA</button>
+  </div>
+
+  <div id="panel-personalizacion">
+    <span id="panel-titulo">ELIGE TU COLOR</span>
+    <div id="rueda-cromatica-contenedor">
+      <canvas id="disco-color" width="140" height="140"></canvas>
+      <canvas id="barra-luminosidad" width="18" height="140"></canvas>
+    </div>
+    <button id="cerrar-panel-personalizacion">LISTO</button>
+  </div>
+
+</div>
+
+<div id="pantalla-apagado">
+  <span>Apagando...</span>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const pixelScale = 1; // 1 = HD. Bajar a 0.5 / 0.35 para look pixelado.
+
+const canvas = document.getElementById('escena-3d');
+
+const scene = new THREE.Scene();
+scene.background = null;
+
+const camera = new THREE.PerspectiveCamera(
+  45,
+  window.innerWidth / window.innerHeight,
+  0.05,
+  200
+);
+
+const CENTRO_ESCENA = new THREE.Vector3(0, 0.5, 0.1);
+const DISTANCIA_CAMARA_DEFECTO = 9;
+
+camera.position.set(0, 1.4, DISTANCIA_CAMARA_DEFECTO);
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: pixelScale >= 1, alpha: true });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.setClearColor(0x000000, 0);
+
+function actualizarTamañoRenderer(){
+  const ancho = window.innerWidth;
+  const alto = window.innerHeight;
+
+  renderer.setSize(ancho * pixelScale, alto * pixelScale, false);
+  renderer.domElement.style.width = '100%';
+  renderer.domElement.style.height = '100%';
+
+  camera.aspect = ancho / alto;
+  camera.updateProjectionMatrix();
+
+  if (pixelScale < 1){
+    canvas.classList.add('pixelado');
+  } else {
+    canvas.classList.remove('pixelado');
+  }
+}
+actualizarTamañoRenderer();
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.copy(CENTRO_ESCENA);
+
+controls.mouseButtons = {
+  LEFT: null,
+  MIDDLE: THREE.MOUSE.ROTATE,
+  RIGHT: THREE.MOUSE.PAN
+};
+
+controls.enableZoom = true;
+controls.minDistance = 4;
+controls.maxDistance = 28;
+controls.minPolarAngle = Math.PI * 0.18;
+controls.maxPolarAngle = Math.PI * 0.62;
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+
+const luzAmbiental = new THREE.AmbientLight(0xc8742a, 0.45); // naranja-amarillo apagado
+scene.add(luzAmbiental);
+
+const luzDireccional = new THREE.DirectionalLight(0xffe0b0, 0.9); // blanco cálido suave
+luzDireccional.position.set(4, 8, 6);
+scene.add(luzDireccional);
+
+const luzRelleno = new THREE.DirectionalLight(0x7a4a9e, 0.3); // tinte morado tenue de relleno
+luzRelleno.position.set(-5, 2, -4);
+scene.add(luzRelleno);
+
+// Luz puntual del Foco: púrpura-azulado intenso, iluminación interior del Tamagotchi
+const luzFoco = new THREE.PointLight(0x7c3dff, 4.5, 12, 2);
+luzFoco.position.set(0, 3.5, 1);
+scene.add(luzFoco);
+
+const referencias = {
+  personaje: null,
+  tamagotchiMaster: null,
+  botonHabla: null,
+  botonQr: null,
+  botonRopa: null,
+  carcasaPared: null,
+  foco: null,
+  sofa: null,
+  sticker: null,
+  tele: null
+};
+
+const objetosInteractivos = [];
+
+// Colores que vienen de shaders procedurales en Blender y que el exportador
+// glTF no puede convertir — se asignan aquí manualmente por nombre de material.
+// Carcasa: morado vidrioso con leves tonos azules, metálico-traslúcido.
+// Botones: mismo material base pero amarillo-naranjoso apagado.
+// Sofá: partes negras y grises.
+const COLORES_PROCEDURALES = {
+  'Transparent red-blue plastic procedural.001': { color: 0x7b3fbf, metalness: 0.6, roughness: 0.15, transparent: true, opacity: 0.82, depthWrite: true },
+  // Botones: semi-transparentes visualmente pero depthWrite=true para que
+  // nunca desaparezcan al cambiar el ángulo de cámara (el z-buffer los
+  // registra siempre aunque sean translúcidos).
+  'Translucent Plastic':                         { color: 0xd4820a, metalness: 0.3, roughness: 0.25, transparent: true, opacity: 0.92, depthWrite: true },
+  'Plastic':                                     { color: 0x1a1a1a, metalness: 0.0, roughness: 0.52 },
+  'Plastic White':                               { color: 0x909090, metalness: 0.0, roughness: 0.50 },
+  'Light':                                       { color: 0x000000, metalness: 1.0, roughness: 1.0  },
+};
+
+// Materiales que DEBEN mantener su alpha blend real intacto (no corregir).
+// gra2 = Sticker, que es una calcomanía PNG con transparencia real.
+const MATERIALES_ALPHA_REAL = new Set(['gra2']);
+
+function aplicarColorProcedural(mat){
+  const cfg = COLORES_PROCEDURALES[mat.name];
+  if (!cfg) return;
+  mat.color.setHex(cfg.color);
+  mat.metalness  = cfg.metalness  ?? mat.metalness;
+  mat.roughness  = cfg.roughness  ?? mat.roughness;
+  if (cfg.transparent !== undefined){
+    mat.transparent = cfg.transparent;
+    mat.opacity     = cfg.opacity ?? 1.0;
+    // depthWrite explícito: true en botones/carcasa para que el z-buffer
+    // los registre aunque sean semi-transparentes, evitando que desaparezcan
+    // al cambiar el ángulo de cámara.
+    mat.depthWrite  = cfg.depthWrite ?? !cfg.transparent;
+  }
+  mat.needsUpdate = true;
+}
+
+function procesarMateriales(nodo){
+  nodo.traverse((hijo) => {
+    if (!hijo.isMesh || !hijo.material) return;
+    const materiales = Array.isArray(hijo.material) ? hijo.material : [hijo.material];
+    materiales.forEach((mat) => {
+      if (!mat) return;
+      // 1. Asignar color procedural si corresponde
+      aplicarColorProcedural(mat);
+      // 2. Materiales CON textura que exportaron como BLEND por error → forzar opaco,
+      //    EXCEPTO los que tienen alpha real (Sticker/gra2) que deben mantenerse.
+      if (mat.map != null && mat.transparent && !COLORES_PROCEDURALES[mat.name] && !MATERIALES_ALPHA_REAL.has(mat.name)){
+        mat.transparent = false;
+        mat.depthWrite  = true;
+        mat.alphaTest   = 0;
+        mat.needsUpdate = true;
+      }
+    });
+  });
+}
+
+// Tras exportar desde Blender con escalas/posiciones aplicadas, el
+// bounding sphere automático que Three.js usa para frustum culling
+// puede quedar mal calculado para algunas mallas, haciendo que objetos
+// completos (sin nada delante) desaparezcan al rotar la cámara aunque
+// estén dentro del campo de visión. Recalculamos el bounding real de
+// cada geometría y, como respaldo, desactivamos el culling automático
+// en toda la escena cargada -- el modelo es pequeño, así que el costo
+// de renderizar todo siempre es insignificante.
+function corregirBoundingYCulling(nodo){
+  nodo.traverse((hijo) => {
+    if (!hijo.isMesh) return;
+    if (hijo.geometry) {
+      hijo.geometry.computeBoundingSphere();
+      hijo.geometry.computeBoundingBox();
+    }
+    hijo.frustumCulled = false;
+  });
+}
+
+const loader = new GLTFLoader();
+loader.load(
+  'modelo.glb',
+  (gltf) => {
+    const modelo = gltf.scene;
+    scene.add(modelo);
+    corregirBoundingYCulling(modelo);
+
+    modelo.traverse((hijo) => {
+      switch (hijo.name) {
+        case 'Personaje':
+          referencias.personaje = hijo;
+          break;
+        case 'Tamagotchi_Master':
+          referencias.tamagotchiMaster = hijo;
+          break;
+        case 'Boton_Habla':
+          referencias.botonHabla = hijo;
+          objetosInteractivos.push(hijo);
+          break;
+        case 'Boton_Qr':
+          referencias.botonQr = hijo;
+          objetosInteractivos.push(hijo);
+          break;
+        case 'Boton_Ropa':
+          referencias.botonRopa = hijo;
+          objetosInteractivos.push(hijo);
+          break;
+        case 'Carcasa+Pared':
+          referencias.carcasaPared = hijo;
+          break;
+        case 'Foco':
+          referencias.foco = hijo;
+          break;
+        case 'Sofa':
+          referencias.sofa = hijo;
+          objetosInteractivos.push(hijo);
+          break;
+        case 'Sticker':
+          referencias.sticker = hijo;
+          // procesarMateriales() respeta MATERIALES_ALPHA_REAL y deja
+          // el material 'gra2' con su alpha blend original intacto.
+          break;
+        case 'Tele':
+          referencias.tele = hijo;
+          objetosInteractivos.push(hijo);
+          break;
+      }
+    });
+
+    // Procesar materiales en un solo paso global: asigna colores procedurales
+    // perdidos en la exportación y corrige blend incorrecto en texturizados.
+    procesarMateriales(modelo);
+
+    if (referencias.personaje) {
+      referencias.personaje.userData.posicionYBase = referencias.personaje.position.y;
+      referencias.personaje.userData.rotacionYBase = referencias.personaje.rotation.y;
+    }
+  },
+  undefined,
+  (error) => {
+    console.error('Error cargando modelo.glb:', error);
+  }
+
+);
+
+const raycaster = new THREE.Raycaster();
+const mouseNDC = new THREE.Vector2();
+
+renderer.domElement.addEventListener('click', (evento) => {
+  if (modoPersonalizacionActivo) return;
+
+  mouseNDC.x = (evento.clientX / window.innerWidth) * 2 - 1;
+  mouseNDC.y = -(evento.clientY / window.innerHeight) * 2 + 1;
+
+  raycaster.setFromCamera(mouseNDC, camera);
+  // recursive=true: si el objeto interactivo es un Group con Mesh hijos
+  // (mesh original con múltiples primitivas/materiales en Blender), el
+  // raycaster necesita poder intersectar esos hijos, no solo el Group.
+  const intersecciones = raycaster.intersectObjects(objetosInteractivos, true);
+
+  if (intersecciones.length === 0) return;
+
+  // El objeto golpeado puede ser el Mesh hijo, no el nodo con el nombre
+  // que nos interesa (ej. clic en un sub-Mesh dentro del Group 'Sofa').
+  // Subimos por la cadena de padres hasta encontrar uno de los nombres
+  // que sí maneja el switch de abajo.
+  const NOMBRES_INTERACTIVOS = ['Boton_Habla', 'Boton_Qr', 'Boton_Ropa', 'Tele', 'Sofa'];
+  let objetoTocado = intersecciones[0].object;
+  while (objetoTocado && !NOMBRES_INTERACTIVOS.includes(objetoTocado.name)) {
+    objetoTocado = objetoTocado.parent;
+  }
+  if (!objetoTocado) return;
+
+  switch (objetoTocado.name) {
+    case 'Boton_Habla':
+      activarDialogo();
+      break;
+    case 'Boton_Qr':
+      mostrarOverlay('overlay-qr');
+      break;
+    case 'Boton_Ropa':
+      activarModoPersonalizacion();
+      break;
+    case 'Tele':
+      mostrarOverlay('overlay-tele');
+      break;
+    case 'Sofa':
+      activarApagado();
+      break;
+  }
+});
+
+const reloj = new THREE.Clock();
+
+const estadoGiro = {
+  activo: false,
+  inicio: 0,
+  duracion: 1.0
+};
+
+let modoPersonalizacionActivo = false;
+// Bandera de transición: solo mientras es true, la cámara se anima hacia
+// un destino (entrando o saliendo del modo personalización). Una vez que
+// llega, se apaga y el usuario recupera control total de OrbitControls
+// (incluyendo zoom) sin que nada la jale de vuelta en cada frame.
+let transicionCamaraActiva = false;
+
+// Posición/target de la cámara justo antes de entrar a personalización.
+// Se capturan en el momento del clic (no al cargar la página) para que,
+// al cerrar el panel, la cámara regrese a donde el usuario la había
+// dejado tras rotar/hacer zoom libremente, en vez de a un punto fijo.
+let posicionCamaraPrevia = camera.position.clone();
+let targetCamaraPrevio = controls.target.clone();
+
+function activarModoPersonalizacion(){
+  posicionCamaraPrevia = camera.position.clone();
+  targetCamaraPrevio = controls.target.clone();
+
+  modoPersonalizacionActivo = true;
+  transicionCamaraActiva = true;
+  controls.enabled = false;
+  document.getElementById('panel-personalizacion').classList.add('visible');
+}
+
+function desactivarModoPersonalizacion(){
+  modoPersonalizacionActivo = false;
+  transicionCamaraActiva = true;
+  document.getElementById('panel-personalizacion').classList.remove('visible');
+  estadoGiro.activo = true;
+  estadoGiro.inicio = reloj.getElapsedTime();
+}
+
+document.getElementById('cerrar-panel-personalizacion').addEventListener('click', desactivarModoPersonalizacion);
+
+function actualizarPersonaje(tiempo, deltaTiempo){
+  const personaje = referencias.personaje;
+  if (!personaje) return;
+
+  const amplitudFlote = 0.08;
+  const velocidadFlote = 1.6;
+  personaje.position.y =
+    personaje.userData.posicionYBase + Math.sin(tiempo * velocidadFlote) * amplitudFlote;
+
+  if (modoPersonalizacionActivo) {
+    personaje.rotation.y += deltaTiempo * 1.4;
+  } else if (estadoGiro.activo) {
+    const progreso = (tiempo - estadoGiro.inicio) / estadoGiro.duracion;
+    if (progreso >= 1) {
+      estadoGiro.activo = false;
+      personaje.rotation.y = personaje.userData.rotacionYBase;
+    } else {
+      personaje.rotation.y =
+        personaje.userData.rotacionYBase + progreso * Math.PI * 2;
+    }
+  } else {
+    const amplitudVaiven = 0.35;
+    const velocidadVaiven = 0.5;
+    personaje.rotation.y =
+      personaje.userData.rotacionYBase + Math.sin(tiempo * velocidadVaiven) * amplitudVaiven;
+  }
+}
+
+function calcularEnfoquePersonaje(){
+  if (!referencias.personaje) return posicionCamaraPrevia.clone();
+  const centroPersonaje = new THREE.Vector3();
+  referencias.personaje.getWorldPosition(centroPersonaje);
+  return new THREE.Vector3(centroPersonaje.x, centroPersonaje.y + 0.3, centroPersonaje.z + 4.5);
+}
+
+function actualizarEnfoqueCamara(deltaTiempo){
+  if (!transicionCamaraActiva) return; // cámara libre: no tocar nada, deja control total al usuario
+
+  const destino = modoPersonalizacionActivo ? calcularEnfoquePersonaje() : posicionCamaraPrevia;
+  const factorSuavizado = 1 - Math.pow(0.001, deltaTiempo);
+  camera.position.lerp(destino, factorSuavizado);
+
+  const targetDestino = modoPersonalizacionActivo
+    ? (referencias.personaje ? referencias.personaje.getWorldPosition(new THREE.Vector3()) : CENTRO_ESCENA)
+    : targetCamaraPrevio;
+  controls.target.lerp(targetDestino, factorSuavizado);
+
+  // Cuando la cámara ya está suficientemente cerca del destino, apagamos
+  // la transición. Si estamos volviendo al modo normal, aquí mismo se
+  // reactivan los OrbitControls (zoom, rotación) que habían quedado
+  // bloqueados al entrar a personalización.
+  const distanciaRestante = camera.position.distanceTo(destino);
+  if (distanciaRestante < 0.02) {
+    transicionCamaraActiva = false;
+    camera.position.copy(destino);
+    controls.target.copy(targetDestino);
+    if (!modoPersonalizacionActivo) {
+      controls.enabled = true;
+    }
+  }
+}
+
+const frasesTamagotchi = [
+  "Siempre un Tamagotchi, nunca un laburo",
+  "Exitoso vamos a felicitarte",
+  "Propongo las trofereadas",
+  "Os pasais",
+  "Yo bien proyector",
+  "Hey chicos, la verguenza de la familia regreso",
+  "Ohh Hell naAAhh",
+  "Its so overrr",
+  "Este tipo de iluminación solo aparece cuando uno siente la muerte cerca, es como el reverse cursed technique del gojo",
+  "Hey chicos, el orgullo de la familia regreso"
+];
+
+const elementoBocadillo = document.getElementById('bocadillo');
+let temporizadorBocadillo = null;
+
+function activarDialogo(){
+  const frase = frasesTamagotchi[Math.floor(Math.random() * frasesTamagotchi.length)];
+  elementoBocadillo.textContent = frase;
+  elementoBocadillo.classList.add('visible');
+
+  clearTimeout(temporizadorBocadillo);
+  temporizadorBocadillo = setTimeout(() => {
+    elementoBocadillo.classList.remove('visible');
+  }, 3000);
+
+  reproducirBalbuceo();
+}
+
+let contextoAudio = null;
+
+function reproducirBalbuceo(){
+  if (!contextoAudio) {
+    contextoAudio = new (window.AudioContext || window.webkitAudioContext)();
+  }
+
+  const cantidadSilabas = 5 + Math.floor(Math.random() * 4);
+  let tiempoInicio = contextoAudio.currentTime;
+
+  for (let i = 0; i < cantidadSilabas; i++) {
+    const oscilador = contextoAudio.createOscillator();
+    const ganancia = contextoAudio.createGain();
+
+    oscilador.type = 'square';
+    const frecuencia = 280 + Math.random() * 420;
+    oscilador.frequency.setValueAtTime(frecuencia, tiempoInicio);
+
+    const duracionSilaba = 0.07 + Math.random() * 0.05;
+
+    ganancia.gain.setValueAtTime(0, tiempoInicio);
+    ganancia.gain.linearRampToValueAtTime(0.18, tiempoInicio + 0.01);
+    ganancia.gain.linearRampToValueAtTime(0, tiempoInicio + duracionSilaba);
+
+    oscilador.connect(ganancia);
+    ganancia.connect(contextoAudio.destination);
+
+    oscilador.start(tiempoInicio);
+    oscilador.stop(tiempoInicio + duracionSilaba);
+
+    tiempoInicio += duracionSilaba + 0.03;
+  }
+}
+
+function mostrarOverlay(idOverlay){
+  document.getElementById(idOverlay).classList.add('visible');
+}
+function ocultarOverlay(idOverlay){
+  document.getElementById(idOverlay).classList.remove('visible');
+}
+
+document.querySelectorAll('[data-cerrar]').forEach((boton) => {
+  boton.addEventListener('click', () => {
+    ocultarOverlay(boton.dataset.cerrar);
+  });
+});
+
+const inputIdTele = document.getElementById('tele-id-input');
+const botonPlayTele = document.getElementById('tele-play-btn');
+const rinconPlayer = document.getElementById('tele-player-rincon');
+const hostPlayer = document.getElementById('tele-player-host');
+const botonCerrarMiniTele = document.getElementById('tele-cerrar-mini');
+
+botonPlayTele.addEventListener('click', () => {
+  const idVideo = inputIdTele.value.trim();
+  if (!idVideo) return;
+
+  hostPlayer.innerHTML = `
+    <iframe
+      src="https://www.youtube.com/embed/${encodeURIComponent(idVideo)}?autoplay=1"
+      title="Reproductor de música"
+      frameborder="0"
+      allow="autoplay; encrypted-media"
+      allowfullscreen
+    ></iframe>
+  `;
+
+  rinconPlayer.classList.add('visible');
+  ocultarOverlay('overlay-tele');
+});
+
+botonCerrarMiniTele.addEventListener('click', () => {
+  hostPlayer.innerHTML = '';
+  rinconPlayer.classList.remove('visible');
+});
+
+function activarApagado(){
+  document.getElementById('pantalla-apagado').classList.add('visible');
+  setTimeout(() => {
+    location.reload();
+  }, 2500);
+}
+
+const discoColor = document.getElementById('disco-color');
+const ctxDisco = discoColor.getContext('2d');
+const barraLuminosidad = document.getElementById('barra-luminosidad');
+const ctxBarra = barraLuminosidad.getContext('2d');
+
+const RADIO_DISCO = discoColor.width / 2;
+let matizActual = 280;
+let saturacionActual = 0.75;
+let luminosidadActual = 0.55;
+
+function hslAColorRgb(h, s, l){
+  const c = (1 - Math.abs(2*l - 1)) * s;
+  const x = c * (1 - Math.abs(((h/60) % 2) - 1));
+  const m = l - c/2;
+  let r=0, g=0, b=0;
+
+  if (h < 60)       { r=c; g=x; b=0; }
+  else if (h < 120)  { r=x; g=c; b=0; }
+  else if (h < 180)  { r=0; g=c; b=x; }
+  else if (h < 240)  { r=0; g=x; b=c; }
+  else if (h < 300)  { r=x; g=0; b=c; }
+  else               { r=c; g=0; b=x; }
+
+  return [
+    Math.round((r+m)*255),
+    Math.round((g+m)*255),
+    Math.round((b+m)*255)
+  ];
+}
+
+function dibujarDiscoColor(){
+  const centroX = RADIO_DISCO;
+  const centroY = RADIO_DISCO;
+  const imagen = ctxDisco.createImageData(discoColor.width, discoColor.height);
+
+  for (let y = 0; y < discoColor.height; y++){
+    for (let x = 0; x < discoColor.width; x++){
+      const dx = x - centroX;
+      const dy = y - centroY;
+      const distancia = Math.sqrt(dx*dx + dy*dy);
+      const indice = (y * discoColor.width + x) * 4;
+
+      if (distancia > RADIO_DISCO){
+        imagen.data[indice + 3] = 0;
+        continue;
+      }
+
+      let angulo = Math.atan2(dy, dx) * (180 / Math.PI);
+      if (angulo < 0) angulo += 360;
+      const saturacion = Math.min(distancia / RADIO_DISCO, 1);
+
+      const [r, g, b] = hslAColorRgb(angulo, saturacion, luminosidadActual);
+      imagen.data[indice] = r;
+      imagen.data[indice + 1] = g;
+      imagen.data[indice + 2] = b;
+      imagen.data[indice + 3] = 255;
+    }
+  }
+  ctxDisco.putImageData(imagen, 0, 0);
+
+  const radianes = matizActual * (Math.PI / 180);
+  const distanciaPunto = saturacionActual * RADIO_DISCO;
+  const px = centroX + Math.cos(radianes) * distanciaPunto;
+  const py = centroY + Math.sin(radianes) * distanciaPunto;
+
+  ctxDisco.beginPath();
+  ctxDisco.arc(px, py, 6, 0, Math.PI * 2);
+  ctxDisco.strokeStyle = '#0a0612';
+  ctxDisco.lineWidth = 3;
+  ctxDisco.stroke();
+  ctxDisco.strokeStyle = '#ffffff';
+  ctxDisco.lineWidth = 1.5;
+  ctxDisco.stroke();
+}
+
+function dibujarBarraLuminosidad(){
+  const gradiente = ctxBarra.createLinearGradient(0, 0, 0, barraLuminosidad.height);
+  const pasos = 10;
+  for (let i = 0; i <= pasos; i++){
+    const l = 1 - (i / pasos);
+    const [r, g, b] = hslAColorRgb(matizActual, saturacionActual, l);
+    gradiente.addColorStop(i / pasos, `rgb(${r},${g},${b})`);
+  }
+  ctxBarra.fillStyle = gradiente;
+  ctxBarra.fillRect(0, 0, barraLuminosidad.width, barraLuminosidad.height);
+
+  const yIndicador = (1 - luminosidadActual) * barraLuminosidad.height;
+  ctxBarra.fillStyle = '#0a0612';
+  ctxBarra.fillRect(0, yIndicador - 2, barraLuminosidad.width, 4);
+  ctxBarra.fillStyle = '#ffffff';
+  ctxBarra.fillRect(0, yIndicador - 1, barraLuminosidad.width, 2);
+}
+
+function aplicarTintePersonaje(){
+  if (!referencias.personaje) return;
+
+  const [r, g, b] = hslAColorRgb(matizActual, saturacionActual, luminosidadActual);
+  const colorElegido = new THREE.Color(r/255, g/255, b/255);
+
+  // Factor 1 = color elegido puro, sin mezcla con blanco.
+  const factorMezcla = 1.0;
+  const blanco = new THREE.Color(0xffffff);
+  const colorFinal = blanco.clone().lerp(colorElegido, factorMezcla);
+
+  // 'Personaje' puede ser un único Mesh, o (cuando el mesh original en
+  // Blender tiene varias primitivas/materiales, como en este modelo) un
+  // Group con varios Mesh hijos -- GLTFLoader pone el nombre 'Personaje'
+  // en el nodo contenedor, no en cada sub-malla. Recorremos todos los
+  // descendientes para alcanzar el material real en cualquiera de los
+  // dos casos.
+  referencias.personaje.traverse((nodo) => {
+    if (!nodo.isMesh || !nodo.material) return;
+    const materiales = Array.isArray(nodo.material) ? nodo.material : [nodo.material];
+    materiales.forEach((mat) => {
+      if (mat && mat.color) {
+        mat.color.copy(colorFinal);
+      }
+    });
+  });
+}
+
+function manejarInteraccionDisco(evento){
+  const rect = discoColor.getBoundingClientRect();
+  const clienteX = evento.touches ? evento.touches[0].clientX : evento.clientX;
+  const clienteY = evento.touches ? evento.touches[0].clientY : evento.clientY;
+  const x = clienteX - rect.left - RADIO_DISCO;
+  const y = clienteY - rect.top - RADIO_DISCO;
+  const distancia = Math.min(Math.sqrt(x*x + y*y), RADIO_DISCO);
+
+  let angulo = Math.atan2(y, x) * (180 / Math.PI);
+  if (angulo < 0) angulo += 360;
+
+  matizActual = angulo;
+  saturacionActual = distancia / RADIO_DISCO;
+
+  dibujarDiscoColor();
+  dibujarBarraLuminosidad();
+  aplicarTintePersonaje();
+}
+
+function manejarInteraccionBarra(evento){
+  const rect = barraLuminosidad.getBoundingClientRect();
+  const clienteY = evento.touches ? evento.touches[0].clientY : evento.clientY;
+  const y = Math.max(0, Math.min(clienteY - rect.top, barraLuminosidad.height));
+
+  luminosidadActual = 1 - (y / barraLuminosidad.height);
+
+  dibujarDiscoColor();
+  dibujarBarraLuminosidad();
+  aplicarTintePersonaje();
+}
+
+let arrastrandoDisco = false;
+let arrastrandoBarra = false;
+
+discoColor.addEventListener('mousedown', (e) => { arrastrandoDisco = true; manejarInteraccionDisco(e); });
+discoColor.addEventListener('touchstart', (e) => { arrastrandoDisco = true; manejarInteraccionDisco(e); });
+barraLuminosidad.addEventListener('mousedown', (e) => { arrastrandoBarra = true; manejarInteraccionBarra(e); });
+barraLuminosidad.addEventListener('touchstart', (e) => { arrastrandoBarra = true; manejarInteraccionBarra(e); });
+
+window.addEventListener('mousemove', (e) => {
+  if (arrastrandoDisco) manejarInteraccionDisco(e);
+  if (arrastrandoBarra) manejarInteraccionBarra(e);
+});
+window.addEventListener('touchmove', (e) => {
+  if (arrastrandoDisco) manejarInteraccionDisco(e);
+  if (arrastrandoBarra) manejarInteraccionBarra(e);
+});
+window.addEventListener('mouseup', () => { arrastrandoDisco = false; arrastrandoBarra = false; });
+window.addEventListener('touchend', () => { arrastrandoDisco = false; arrastrandoBarra = false; });
+
+dibujarDiscoColor();
+dibujarBarraLuminosidad();
+
+const contenedorGlitch = document.getElementById('fondo-glitch');
+const PALETA_GLITCH = ['#3c5c45', '#5e7d68', '#2e3a30', '#7c9b85', '#46594c'];
+
+function crearManchasGlitch(cantidad){
+  for (let i = 0; i < cantidad; i++){
+    const mancha = document.createElement('div');
+    mancha.className = 'mancha';
+    const tamano = 120 + Math.random() * 280;
+    mancha.style.width = tamano + 'px';
+    mancha.style.height = tamano + 'px';
+    mancha.style.left = Math.random() * 100 + '%';
+    mancha.style.top = Math.random() * 100 + '%';
+    mancha.style.background = `radial-gradient(circle, ${PALETA_GLITCH[i % PALETA_GLITCH.length]}cc 0%, transparent 70%)`;
+    mancha.style.animationDuration = (8 + Math.random() * 10) + 's';
+    mancha.style.animationDelay = (Math.random() * -10) + 's';
+    contenedorGlitch.appendChild(mancha);
+  }
+}
+crearManchasGlitch(7);
+
+function crearLineasScan(cantidad){
+  for (let i = 0; i < cantidad; i++){
+    const linea = document.createElement('div');
+    linea.className = 'linea-scan';
+    linea.style.animationDuration = (4 + Math.random() * 5) + 's';
+    linea.style.animationDelay = (Math.random() * -8) + 's';
+    contenedorGlitch.appendChild(linea);
+  }
+}
+crearLineasScan(3);
+
+let tiempoAnterior = 0;
+
+function animar(){
+  requestAnimationFrame(animar);
+
+  const tiempo = reloj.getElapsedTime();
+  const deltaTiempo = Math.min(tiempo - tiempoAnterior, 0.1);
+  tiempoAnterior = tiempo;
+
+  actualizarPersonaje(tiempo, deltaTiempo);
+  actualizarEnfoqueCamara(deltaTiempo);
+
+  controls.update();
+  renderer.render(scene, camera);
+}
+animar();
+
+window.addEventListener('resize', actualizarTamañoRenderer);
+</script>
+
+</body>
+</html>
